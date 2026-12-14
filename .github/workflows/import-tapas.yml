@@ -14,21 +14,55 @@ jobs:
       - name: Clone tapas from Nura
         run: |
           git clone \
+            --progress \
             --single-branch \
             --branch sm6225-tapas \
             --no-tags \
             https://gitlab.nura.eco/sm6225-mainline/kernels/linux.git \
             source
 
-      - name: Push to this GitHub repository
+      - name: Check repository
+        run: |
+          du -sh source
+          du -sh source/.git
+          git -C source count-objects -vH
+          git -C source log -1 --oneline
+          git -C source branch --show-current
+
+      - name: Push to GitHub in chunks
         working-directory: source
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
           git remote remove origin
+
           git remote add origin \
             "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
 
+          BRANCH="sm6225-tapas"
+
+          echo "=== Repository size ==="
+          du -sh .git
+          git count-objects -vH
+
+          echo "=== Push history in chunks ==="
+
+          git log \
+            --reverse \
+            --format='%H' \
+            "$BRANCH" \
+          | awk 'NR % 1000 == 0' \
+          | while read -r commit; do
+              echo "Pushing checkpoint $commit"
+
+              git push origin \
+                "+${commit}:refs/heads/${BRANCH}"
+
+              sleep 12
+            done
+
+          echo "=== Final branch tip ==="
+
           git push origin \
-            refs/heads/sm6225-tapas:refs/heads/sm6225-tapas
+            "+refs/heads/${BRANCH}:refs/heads/${BRANCH}"
